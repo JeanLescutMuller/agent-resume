@@ -685,9 +685,17 @@ def load_index_doc(path, host):
     return doc
 
 
+# Markdown marks the terminal hides (`**bold**`, `` `code` ``) dropped; typographic dashes and quotes made plain.
+# A phrase copied from the screen ("Caveats: 4-5 months") must match the stored "**Caveats:** 4–5 months" (2026-12-04).
+FOLD_TABLE = str.maketrans({"*": None, "`": None, "–": "-", "—": "-", "‑": "-", "−": "-",
+                            "‘": "'", "’": "'", "“": '"', "”": '"'})
+
+
 def fold(s):
-    """Lower-case and without accents ('Zürich' -> 'zurich'), for matching keywords."""
-    return "".join(c for c in unicodedata.normalize("NFKD", s.casefold()) if not unicodedata.combining(c))
+    """Lower-case, no accents ('Zürich' -> 'zurich'), no markdown marks, plain dashes and quotes, single spaces
+    (a copied line break is a space): for matching keywords."""
+    s = "".join(c for c in unicodedata.normalize("NFKD", s.casefold()) if not unicodedata.combining(c))
+    return " ".join(s.translate(FOLD_TABLE).split())
 
 
 def searchable_text(doc):
@@ -871,9 +879,10 @@ def extract_snippet(conversation, keywords, max_chars=120):
             if msg.get("role") == "user":
                 return text[:max_chars] + ("..." if len(text) > max_chars else "")
             continue
-        hit = next((kw for kw in keywords if kw.lower() in text.lower()), None)
+        f_text = fold(text)
+        hit = next((fold(kw) for kw in keywords if fold(kw) in f_text), None)
         if hit:
-            idx = text.lower().find(hit.lower())
+            idx = f_text.find(hit)   # in the folded text: close enough to place the window in the original
             start = max(0, idx - 40)
             snippet = text[start:start + max_chars].strip()
             if start > 0:

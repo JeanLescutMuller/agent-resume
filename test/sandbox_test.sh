@@ -278,7 +278,9 @@ def put(n, agent, state, host_key, host, tmux, days_ago, jsonl):
     json.dump({"session_id": uuid, "custom_title": "Filter %d" % n, "title_source": "custom", "interactive": True,
                "agent_type": agent, "session_state": state, host_key: host, "tmux_session": tmux,
                "jsonl_path": jsonl % uuid, "latest_working_dir": s + "/proj", "last_active": la, "created_at": la,
-               "conversation": [{"role": "user", "timestamp": la, "text": "filtrword number %d" % n}]},
+               "conversation": [{"role": "user", "timestamp": la, "text": "filtrword number %d" % n},
+                                {"role": "assistant", "timestamp": la,
+                                 "text": "Done.\n\n**Caveats:** 4–5 months is far too\nshort to judge `a manager`."}]},
               open(os.path.join(d, uuid + ".json"), "w"))
 put(1, "claude", "pending", "initial_hostname", "alpha-mac", "work", 0, s + "/tx/%s.jsonl")
 put(2, "codex", "exited", "latest_hostname", "beta-vm", "", 10, s + "/tx/%s.jsonl")
@@ -302,6 +304,12 @@ check "--tmux wor -> c1" test "$(flt '"tmux": "wor"')" = c1
 check "-f 5 -> c1 c3 (c2 is 10 days old); -u 5 -> c2" test "$(flt '"from_days": 5')|$(flt '"until_days": 5')" = "c1 c3|c2"
 check "no keywords: --max-scan 2 keeps the 2 most recent of all" \
     test "$(python3 "$S/filter.py" '{"keywords": [], "max_scan": 2, "from_days": 0}' | wc -w | tr -d ' ')" = 2
+check "a phrase copied from the screen matches exactly: no **, a hyphen for the dash, a space for the line break" \
+    test "$(python3 -c "
+from importlib.machinery import SourceFileLoader
+m = SourceFileLoader('ares_mod', '$NEW/bin/ares').load_module()
+l, fuzzy = m.find_sessions(m.SearchOpts(['caveats: 4-5 months is far too short to judge a manager'], tmux='work'))
+print(len(l), fuzzy, '**Caveats:** 4–5 months' in m.extract_snippet(l[0][0]['conversation'], ['caveats: 4-5 months']))")" = "1 False True"
 cat > "$S/fakebin/fzf" <<'EOF'
 #!/bin/bash
 cat > "$FAKE_FZF_IN"
